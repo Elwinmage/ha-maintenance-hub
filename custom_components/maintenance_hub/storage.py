@@ -85,7 +85,9 @@ class DeviceDef:
     id: str
     name: str
     ha_device_id: str | None
+    # Catalog reference ("category:<id>", "item:<id>"), and its localized label
     template: str | None
+    model: str | None
     tasks: tuple[TaskDef, ...]
 
 
@@ -173,6 +175,7 @@ def build_devices(
                 name=str(raw.get(CONF_NAME) or ""),
                 ha_device_id=raw.get(CONF_HA_DEVICE_ID) or None,
                 template=template,
+                model=catalog.template_name(template, language),
                 tasks=tuple(tasks),
             )
         )

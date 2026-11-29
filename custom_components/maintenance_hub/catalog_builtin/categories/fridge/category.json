@@ -1,0 +1,16 @@
+{
+  "name": {
+    "en": "Fridge",
+    "fr": "Réfrigérateur"
+  },
+  "scopes": ["home"],
+  "icon": "mdi:fridge-outline",
+  "maintenance": [
+    {
+      "task": "fridge_defrost"
+    },
+    {
+      "task": "fridge_water_filter"
+    }
+  ]
+}

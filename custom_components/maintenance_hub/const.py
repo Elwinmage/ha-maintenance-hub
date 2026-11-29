@@ -8,7 +8,14 @@ from homeassistant.const import Platform
 
 DOMAIN: Final[str] = "maintenance_hub"
 
-PLATFORMS: Final[list[Platform]] = [Platform.SENSOR, Platform.TODO]
+PLATFORMS: Final[list[Platform]] = [
+    Platform.SENSOR,
+    Platform.TODO,
+    # the catalog entities: only the location hosting the catalog carries them
+    Platform.BUTTON,
+    Platform.SWITCH,
+    Platform.UPDATE,
+]
 
 # ── Config entry keys ─────────────────────────────────────────────────────
 # entry.data holds what defines the location; entry.options the device
@@ -70,7 +77,7 @@ FRONTEND_URL_BASE: Final[str] = f"/{DOMAIN}/frontend"
 CARD_FILENAME: Final[str] = "maintenance-hub-card.js"
 
 # ── Catalog ───────────────────────────────────────────────────────────────
-CATALOG_FILENAME: Final[str] = "catalog.json"
-# User catalog, merged over the bundled one: <config>/maintenance_hub/catalog.json
-USER_CATALOG_DIR: Final[str] = DOMAIN
+# The tasks and the kinds of equipment come from the `equipment` section of
+# reeftech-catalog (see catalog.py); nothing is bundled here but the snapshot
+# of `catalog_builtin/`, read while no release has been downloaded.
 FALLBACK_LANGUAGE: Final[str] = "en"

@@ -1,0 +1,16 @@
+{
+  "name": {
+    "en": "Robot mower",
+    "fr": "Tondeuse robot"
+  },
+  "scopes": ["home"],
+  "icon": "mdi:robot-mower",
+  "maintenance": [
+    {
+      "task": "mower_blades"
+    },
+    {
+      "task": "mower_winterize"
+    }
+  ]
+}

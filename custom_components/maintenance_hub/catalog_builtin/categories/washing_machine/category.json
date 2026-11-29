@@ -1,0 +1,13 @@
+{
+  "name": {
+    "en": "Washing machine",
+    "fr": "Lave-linge"
+  },
+  "scopes": ["home"],
+  "icon": "mdi:washing-machine",
+  "maintenance": [
+    {
+      "task": "washer_maintenance"
+    }
+  ]
+}

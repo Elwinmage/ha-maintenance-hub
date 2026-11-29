@@ -1,19 +1,25 @@
-"""Catalog loading and device/state models."""
+"""Catalog reading and device/state models."""
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from custom_components.maintenance_hub import _warn_legacy_catalog
 from custom_components.maintenance_hub.catalog import (
+    CATEGORY,
+    ITEM,
     Catalog,
-    load_catalog,
+    _builtin_view,
+    build_catalog,
+    frequency_of,
+    legacy_catalog_file,
     localize,
-    merge_raw,
+    migrate_devices,
+    migrate_states,
+    migrate_task_key,
 )
 from custom_components.maintenance_hub.schedule import Frequency
 from custom_components.maintenance_hub.storage import (
@@ -27,33 +33,100 @@ from custom_components.maintenance_hub.storage import (
 
 @pytest.fixture(scope="module")
 def catalog() -> Catalog:
-    return load_catalog()
+    """The catalog of the snapshot shipped with the integration."""
+    return build_catalog(_builtin_view())
 
 
-def test_bundled_catalog_is_consistent(catalog: Catalog) -> None:
-    assert len(catalog.tasks) >= 70
-    assert len(catalog.templates) >= 25
+def test_builtin_catalog_is_consistent(catalog: Catalog) -> None:
+    assert len(catalog.tasks) >= 100
+    assert len(catalog.templates) >= 40
     for task in catalog.tasks.values():
-        assert task.names.get("en") and task.names.get("fr"), task.key
-        assert task.icon.startswith("mdi:")
+        assert task.names.get("en"), task.key
+        assert task.icon.startswith(("mdi:", "redsea:"))
     for template in catalog.templates.values():
-        assert template.names.get("en") and template.names.get("fr"), template.key
-        assert template.tasks
+        assert template.key.startswith((CATEGORY, ITEM))
+        assert template.names.get("en"), template.key
+
+
+def test_every_scope_is_kept(catalog: Catalog) -> None:
+    """The hub shows a house, a pool and an aquarium alike."""
+    for key in (f"{CATEGORY}boiler", f"{CATEGORY}pool_pump", f"{CATEGORY}aquarium"):
+        assert key in catalog.templates
+    assert f"{ITEM}eheim-thermocontrol-200" in catalog.templates
 
 
 def test_regulatory_and_seasonal_flags(catalog: Catalog) -> None:
     boiler = catalog.tasks["boiler_service"]
     assert boiler.regulatory
-    assert boiler.frequency == Frequency("years", 1, "09-01")
+    assert catalog.tasks["pool_winterize"].frequency == Frequency("years", 1, "10-15")
     assert not catalog.tasks["pool_prefilter_clean"].regulatory
 
 
 def test_template_override(catalog: Catalog) -> None:
-    assert catalog.task_frequency("boiler_service").anchor == "09-01"
-    assert catalog.task_frequency("boiler_service", "pellet_stove").anchor == "09-15"
+    """A kind of equipment may change the schedule of a task of the library."""
+    assert catalog.task_frequency("boiler_service").anchor is None
+    stove = catalog.task_frequency("boiler_service", f"{CATEGORY}pellet_stove")
+    assert stove == Frequency("years", 1, "09-15")
     # A template not listing the task, or an unknown template, keeps the base.
-    assert catalog.task_frequency("boiler_service", "gas_boiler").anchor == "09-01"
-    assert catalog.task_frequency("boiler_service", "nope").anchor == "09-01"
+    assert catalog.task_frequency("boiler_service", f"{CATEGORY}dryer").anchor is None
+    assert catalog.task_frequency("boiler_service", "nope").anchor is None
+
+
+def test_template_name(catalog: Catalog) -> None:
+    key = f"{CATEGORY}pool_heat_pump"
+    assert catalog.templates[key].name("fr") == "Pompe à chaleur de piscine"
+    assert catalog.template_name(key, "en") == "Pool heat pump"
+    assert catalog.template_name("nope", "en") is None
+    assert catalog.template_name(None, "en") is None
+
+
+def test_frequency_of() -> None:
+    assert frequency_of(
+        {"type": "interval", "unit": "weeks", "every": {"default": 2}}
+    ) == Frequency("weeks", 2)
+    assert frequency_of({"type": "seasonal", "month": 4, "day": 1}) == Frequency(
+        "years", 1, "04-01"
+    )
+    with pytest.raises(TypeError):
+        frequency_of("every week")  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        frequency_of({"type": "interval", "unit": "hours", "every": {"default": 1}})
+
+
+def test_broken_entries_are_ignored() -> None:
+    """A task the hub cannot schedule is left out, the others are kept."""
+    view = {
+        "tasks": {
+            "good": {
+                "name": {"en": "Good"},
+                "schedule": {
+                    "type": "interval",
+                    "unit": "weeks",
+                    "every": {"default": 1},
+                },
+            },
+            "bad": {"name": {"en": "Bad"}, "schedule": {"type": "interval"}},
+        },
+        "categories": {
+            "kind": {
+                "name": {"en": "Kind"},
+                "scopes": ["home"],
+                "icon": "mdi:home",
+                "maintenance": [{"task": "good"}, {"task": "bad"}],
+            }
+        },
+        "items": {
+            "acme-1": {"category": "kind", "brand": "Acme", "model": "1"},
+        },
+    }
+    catalog = build_catalog(view)
+    assert set(catalog.tasks) == {"good"}
+    kind = catalog.templates[f"{CATEGORY}kind"]
+    assert [ref.key for ref in kind.tasks] == ["good"]
+    assert kind.category == "home"
+    item = catalog.templates[f"{ITEM}acme-1"]
+    assert item.names == {"en": "Acme 1"}
+    assert [ref.key for ref in item.tasks] == ["good"]
 
 
 def test_localize() -> None:
@@ -65,62 +138,41 @@ def test_localize() -> None:
     assert localize({}, "de", "k") == "k"
 
 
-def test_user_catalog_merges(tmp_path: Path, catalog: Catalog) -> None:
-    folder = tmp_path / "maintenance_hub"
-    folder.mkdir()
-    (folder / "catalog.json").write_text(
-        json.dumps(
+def test_migration_maps_templates_and_tasks() -> None:
+    """A device written before the catalog keeps its tasks and their history."""
+    devices = migrate_devices(
+        [
             {
-                "tasks": {
-                    "boat_antifouling": {
-                        "name": {"en": "Antifouling"},
-                        "unit": "years",
-                        "value": 1,
-                        "anchor": "03-01",
-                    },
-                    "broken": {"name": {"en": "x"}, "unit": "hours", "value": 1},
-                    "pool_backwash": {
-                        "name": {"en": "Backwash"},
-                        "unit": "weeks",
-                        "value": 1,
-                    },
-                },
-                "templates": {
-                    "boat": {"name": {"en": "Boat"}, "tasks": ["boat_antifouling"]},
-                    "bad": {"name": {"en": "Bad"}, "tasks": ["missing"]},
-                    "worse": {"tasks": [{"value": 1}]},
-                },
-            }
-        ),
-        encoding="utf-8",
+                "id": "d1",
+                "name": "Piscine",
+                "template": "pool_filtration",
+                "tasks": [
+                    {"key": "pool_backwash"},
+                    {"key": "pool_filter_backwash"},
+                    {"key": "custom_graisser", "label": "Graisser"},
+                ],
+            },
+            {"id": "d2", "name": "Libre", "template": None, "tasks": []},
+        ]
     )
-    merged = load_catalog(str(tmp_path))
-    assert "boat_antifouling" in merged.tasks
-    assert "broken" not in merged.tasks
-    assert merged.tasks["pool_backwash"].frequency.value == 1
-    assert "boat" in merged.templates
-    assert "bad" not in merged.templates
-    assert "worse" not in merged.templates
-    assert merged.templates["boat"].category == "other"
-    assert merged.tasks["boat_antifouling"].icon == "mdi:wrench-check"
+    assert devices[0]["template"] == f"{CATEGORY}pool_pump"
+    # the two names of the same task are merged, the custom one is untouched
+    assert [t["key"] for t in devices[0]["tasks"]] == [
+        "pool_filter_backwash",
+        "custom_graisser",
+    ]
+    assert devices[1]["template"] is None
+
+    assert migrate_task_key("custom_pool_backwash") == "custom_pool_backwash"
+    assert migrate_states({"d1|softener_salt": {"notify": True}}) == {
+        "d1|softener_salt_refill": {"notify": True}
+    }
 
 
-def test_user_catalog_unreadable(tmp_path: Path) -> None:
-    folder = tmp_path / "maintenance_hub"
-    folder.mkdir()
-    (folder / "catalog.json").write_text("{not json", encoding="utf-8")
-    assert "pool_backwash" in load_catalog(str(tmp_path)).tasks
-
-
-def test_merge_raw_empty() -> None:
-    catalog = Catalog()
-    merge_raw(catalog, {}, "empty")
-    assert not catalog.tasks
-
-
-def test_template_name(catalog: Catalog) -> None:
-    assert (
-        catalog.templates["pool_heat_pump"].name("fr") == "Pompe à chaleur de piscine"
+def test_legacy_catalog_file() -> None:
+    assert legacy_catalog_file("/config").parts[-2:] == (
+        "maintenance_hub",
+        "catalog.json",
     )
 
 
@@ -130,8 +182,8 @@ def test_build_devices(catalog: Catalog) -> None:
             "devices": [
                 {
                     "id": "d1",
-                    "name": "Chaudière",
-                    "template": "pellet_stove",
+                    "name": "Poêle",
+                    "template": f"{CATEGORY}pellet_stove",
                     "tasks": [
                         {"key": "boiler_service"},
                         {"key": "boiler_service"},
@@ -157,10 +209,11 @@ def test_build_devices(catalog: Catalog) -> None:
     )
     (dev,) = devices
     assert dev.ha_device_id is None
+    assert dev.model == "Poêle à granulés ou à bois"
     keys = [t.key for t in dev.tasks]
     assert keys == ["boiler_service", "custom_graisser", "custom_bad", "vanished"]
     boiler, custom, bad, vanished = dev.tasks
-    assert boiler.name == "Entretien annuel de la chaudière"
+    assert boiler.name == "Entretien de la chaudière"
     assert boiler.regulatory and boiler.default.anchor == "09-15"
     assert custom.is_custom and custom.name == "Graisser"
     assert custom.default == Frequency("weeks", 3)
@@ -186,3 +239,12 @@ def test_task_state_broken_frequency() -> None:
     assert state.frequency == CUSTOM_DEFAULT
     assert state.last_reset is None
     assert state.notify is True
+
+
+def test_legacy_user_catalog_is_reported(tmp_path, caplog) -> None:
+    """The user catalog of the old versions is not read, and says so."""
+    folder = tmp_path / "maintenance_hub"
+    folder.mkdir()
+    (folder / "catalog.json").write_text("{}", encoding="utf-8")
+    _warn_legacy_catalog(str(tmp_path))
+    assert "catalog editor" in caplog.text

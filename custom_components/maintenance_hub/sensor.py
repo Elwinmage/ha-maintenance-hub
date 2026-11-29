@@ -93,7 +93,7 @@ class MaintenanceTaskSensor(SensorEntity):
                 identifiers={(DOMAIN, f"{entry_id}_{device.id}")},
                 name=device.name or task.name,
                 manufacturer="Maintenance Hub",
-                model=device.template,
+                model=device.model,
                 via_device_id=data.hub_device_id,
             )
 

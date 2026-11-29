@@ -182,46 +182,56 @@ Une entité `todo.<emplacement>` par entrée :
 
 ## 7. Catalogue
 
-`custom_components/maintenance_hub/catalog.json`, noms multilingues
-embarqués (repli sur `en`).
+Les tâches et les genres d'équipement viennent de la section `equipment` de
+**reeftech-catalog**, lue par le client partagé (`catalog_pack.py` +
+`catalog_runtime.py`, copies de `reeftech-catalog/client/` posées par
+`scripts/sync_client.py`). Le même pack sert toutes les intégrations de la
+famille (`redsea`, `reef_maintenance`, `maintenance_hub`) : un seul
+téléchargement, une seule mise à jour.
 
-```json
-{
-  "version": 1,
-  "tasks": {
-    "pool_prefilter_clean": {
-      "name": {"en": "Clean pump pre-filter basket", "fr": "Nettoyer le panier du pré-filtre"},
-      "icon": "mdi:filter-variant",
-      "unit": "weeks", "value": 1
-    },
-    "pool_winterize": {
-      "name": {"en": "Winterize", "fr": "Hivernage"},
-      "icon": "mdi:snowflake",
-      "unit": "years", "value": 1, "anchor": "10-15"
-    },
-    "boiler_service": {
-      "name": {"en": "Annual boiler service", "fr": "Entretien annuel de la chaudière"},
-      "icon": "mdi:water-boiler",
-      "unit": "years", "value": 1, "anchor": "09-01", "regulatory": true
-    }
-  },
-  "templates": {
-    "pool_filtration": {
-      "name": {"en": "Pool pump & filtration", "fr": "Piscine : pompe et filtration"},
-      "category": "pool",
-      "icon": "mdi:pool",
-      "tasks": ["pool_prefilter_clean", "pool_winterize"]
-    }
-  }
-}
-```
+| Couche | Emplacement | Qui l'écrit |
+|---|---|---|
+| snapshot embarqué | `custom_components/maintenance_hub/catalog_builtin/` | `sync_client.py` (hors ligne, avant le premier téléchargement) |
+| pack partagé | `<config>/reeftech_catalog/pack/equipment/` | le téléchargeur (release GitHub) |
+| couche utilisateur partagée | `<config>/reeftech_catalog/user/equipment/` | **catalog-editor** |
 
-- Une tâche de modèle peut surcharger les valeurs :
-  `{"key": "…", "value": 2, "unit": "weeks"}`.
-- **Catalogue utilisateur** : `<config>/maintenance_hub/catalog.json`, même
-  format, fusionné par-dessus (ajout ou remplacement de clés).
-- La fréquence par défaut est copiée dans le `Store` à la création de la
-  tâche : une mise à jour du catalogue ne modifie pas une tâche existante.
+Le hub garde **tous les scopes** du catalogue (`home`, `pool`, `aquarium`) ;
+`reef_maintenance` ne garde que `aquarium`.
+
+**Entrées lues** (`catalog.py`) :
+
+- `tasks/<id>.json` → bibliothèque de tâches : nom et description multilingues,
+  icône, `regulatory`, et un `schedule` converti en fréquence du hub —
+  `interval` garde son unité et sa période par défaut, `seasonal` devient une
+  tâche annuelle ancrée (`anchor` `MM-DD`).
+- `categories/<id>/category.json` → modèle `category:<id>` : un genre
+  d'équipement (pompe de piscine, chaudière, lave-vaisselle) et ses tâches.
+- `items/<id>/item.json` → modèle `item:<id>` : un modèle précis d'une marque,
+  qui hérite des tâches de sa catégorie et peut les surcharger.
+
+Un modèle peut surcharger le `schedule` d'une tâche (`maintenance[].schedule`) ;
+`resolve_maintenance` applique la surcharge avant la conversion.
+
+La fréquence par défaut est copiée dans le `Store` à la création de la tâche :
+une mise à jour du catalogue ne modifie pas une tâche existante. Une nouvelle
+release, ou une entrée ajoutée depuis catalog-editor, recharge l'emplacement
+(signal `SIGNAL_USER_CATALOG_CHANGED` / `signal_catalog_changed`).
+
+**Entités du catalogue** : l'emplacement qui héberge le catalogue porte
+`update` (release disponible), `switch` (mise à jour automatique) et `button`
+(mettre à jour maintenant).
+
+**Ajouter une tâche ou un genre d'équipement** : par
+[catalog-editor](https://github.com/Elwinmage/catalog-editor), qui écrit dans la
+couche utilisateur partagée et propose l'entrée au catalogue par pull request.
+Le `catalog.json` embarqué et `<config>/maintenance_hub/catalog.json` ne sont
+plus lus ; un fichier resté là est signalé dans le journal.
+
+**Migration (entrée v1 → v2)** : les devices écrits avant le catalogue portaient
+un modèle et des clés de tâches du `catalog.json` embarqué.
+`LEGACY_TEMPLATES` et `LEGACY_TASKS` (`catalog.py`) les transposent sur leur
+équivalent du catalogue — options **et** clés du `Store`, pour que l'historique
+d'une tâche renommée suive.
 
 ---
 

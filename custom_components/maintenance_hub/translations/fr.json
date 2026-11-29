@@ -62,7 +62,25 @@
     "not_a_task": {
       "message": "{entity_id} n'est pas une tâche Maintenance Hub."
     },
-    "invalid_frequency": { "message": "Fréquence invalide : {error}" }
+    "invalid_frequency": { "message": "Fréquence invalide : {error}" },
+    "catalog_unknown": {
+      "message": "Le catalogue des équipements n'a pas encore été vérifié."
+    },
+    "catalog_incompatible": {
+      "message": "Le catalogue des équipements {version} demande la version {minimum} de l'intégration ou plus récente."
+    },
+    "catalog_install_failed": {
+      "message": "Échec de la mise à jour du catalogue des équipements : {error}"
+    },
+    "catalog_check_failed": {
+      "message": "Échec de la vérification du catalogue des équipements : {error}"
+    }
+  },
+  "entity": {
+    "switch": {
+      "catalog_auto_update": { "name": "Mise à jour automatique du catalogue" }
+    },
+    "button": { "catalog_update_now": { "name": "Mettre à jour le catalogue" } }
   },
   "selector": {
     "unit": {

@@ -33,6 +33,26 @@ def auto_enable_custom_integrations(enable_custom_integrations):
     yield
 
 
+@pytest.fixture
+def expected_lingering_timers() -> bool:
+    """Tolerate the timers of the Store and of the catalog updater.
+
+    Both are cancelled on a real Home Assistant shutdown, which the test event
+    loop does not reach.
+    """
+    return True
+
+
+@pytest.fixture(autouse=True)
+def _no_catalog_download(monkeypatch: pytest.MonkeyPatch) -> None:
+    """GitHub is unreachable in the tests: the built-in snapshot is used."""
+    from custom_components.maintenance_hub.catalog_pack import PackClient, PackError
+
+    monkeypatch.setattr(
+        PackClient, "latest", AsyncMock(side_effect=PackError("offline (tests)"))
+    )
+
+
 class FakeUrlManager:
     """Stand-in for the frontend UrlManager."""
 
@@ -59,7 +79,7 @@ def device(
     device_id: str = "dev1",
     name: str = "Pompe",
     tasks: list[dict[str, Any]] | None = None,
-    template: str | None = "pool_filtration",
+    template: str | None = "category:pool_pump",
     ha_device_id: str | None = None,
 ) -> dict[str, Any]:
     """Build one device definition, as stored in `entry.options`."""

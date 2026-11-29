@@ -1,0 +1,16 @@
+{
+  "name": {
+    "en": "Range hood",
+    "fr": "Hotte de cuisine"
+  },
+  "scopes": ["home"],
+  "icon": "mdi:stove",
+  "maintenance": [
+    {
+      "task": "hood_grease_filter"
+    },
+    {
+      "task": "hood_carbon_filter"
+    }
+  ]
+}

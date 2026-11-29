@@ -10,9 +10,10 @@ air conditioning, appliances, garden — and see it all in one card.
 
 - **Locations → devices → tasks**: main house, holiday home, pool…; each device
   is an existing Home Assistant device or one you name yourself.
-- **75 ready-made tasks and 28 device templates** (pool pump, salt chlorinator,
-  pool heat pump, boiler, air conditioner, smoke detectors, irrigation…), in
-  English and French.
+- **A shared equipment catalog**: over a hundred ready-made tasks and some
+  forty kinds of equipment (pool pump, salt chlorinator, pool heat pump,
+  boiler, air conditioner, smoke detectors, irrigation…), in English and
+  French, downloaded and kept up to date by the integration.
 - **Rolling or seasonal**: "every 2 weeks since last time", or "every year on
   October 15" (winterizing, boiler service…).
 - **Regulatory obligations** flagged (boiler service, chimney sweeping, heat
@@ -38,7 +39,8 @@ category **Integration**. Install, restart Home Assistant, then
 1. **Create a location** (one integration entry per location).
 2. **Configure** the entry → *Add a device*:
    - pick an existing Home Assistant device, or type a name;
-   - optionally pick a template: its tasks are preselected;
+   - optionally pick a kind of equipment from the catalog: its tasks are
+     preselected;
    - tick catalog tasks and/or type your own, one per field:
      `Grease the shaft` (every month) or `Grease the shaft ; 6 ; months`.
 3. Adjust frequencies from the card (calendar icon on each row).
@@ -77,34 +79,26 @@ target:
   entity_id: sensor.pool_pump_clean_pump_pre_filter_basket
 ```
 
-## Your own catalog
+## The equipment catalog
 
-Drop a `maintenance_hub/catalog.json` file in your configuration folder, with
-the same format as the bundled
-[catalog.json](custom_components/maintenance_hub/catalog.json): its tasks and
-templates are added to (or replace) the bundled ones.
+The tasks and the kinds of equipment come from the `equipment` section of
+[reeftech-catalog](https://github.com/Elwinmage/reeftech-catalog), downloaded by
+the integration and shared with every other integration reading it
+(`reef_maintenance`, `redsea`): one download for everybody, and an update seen
+by all. Before the first download, and offline, the snapshot shipped with the
+integration is used instead.
 
-```json
-{
-  "tasks": {
-    "boat_antifouling": {
-      "name": { "en": "Antifouling", "fr": "Antifouling" },
-      "icon": "mdi:sail-boat",
-      "unit": "years",
-      "value": 1,
-      "anchor": "03-01"
-    }
-  },
-  "templates": {
-    "boat": {
-      "name": { "en": "Boat", "fr": "Bateau" },
-      "category": "other",
-      "icon": "mdi:sail-boat",
-      "tasks": ["boat_antifouling"]
-    }
-  }
-}
-```
+One location carries the catalog entities: *Equipment catalog* (update
+available), *Automatic catalog updates* (switch) and *Update catalog now*
+(button).
+
+**Adding a task or a kind of equipment** is done with
+[catalog-editor](https://github.com/Elwinmage/catalog-editor): it writes them in
+the shared user layer, where they are picked up at once, and offers to propose
+them to the catalog as a pull request.
+
+A `maintenance_hub/catalog.json` of your own is not read anymore (the versions
+before the shared catalog had one); move its tasks to the editor.
 
 ## Development
 

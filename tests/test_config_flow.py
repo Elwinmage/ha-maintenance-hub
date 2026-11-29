@@ -83,7 +83,7 @@ async def test_options_add_manual_device(hass: HomeAssistant) -> None:
     assert result["errors"] == {"base": "device_or_name"}
 
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"name": "Arrosage", "template": "irrigation"}
+        result["flow_id"], {"name": "Arrosage", "template": "category:irrigation"}
     )
     assert result["step_id"] == "tasks"
     # The template preselects its tasks.
@@ -119,7 +119,7 @@ async def test_options_add_manual_device(hass: HomeAssistant) -> None:
 
     (dev,) = entry.options["devices"]
     assert dev["name"] == "Arrosage"
-    assert dev["template"] == "irrigation"
+    assert dev["template"] == "category:irrigation"
     assert dev["ha_device_id"] is None
     assert dev["tasks"] == [
         {"key": "irrigation_prefilter"},
@@ -216,13 +216,16 @@ async def test_options_edit_device(hass: HomeAssistant) -> None:
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {"tasks": ["pool_backwash"], "custom_tasks": ["Graisser", "Nouveau ; 1 ; an"]},
+        {
+            "tasks": ["pool_filter_backwash"],
+            "custom_tasks": ["Graisser", "Nouveau ; 1 ; an"],
+        },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     dev = entry.options["devices"][0]
     assert dev["name"] == "Pompe filtration"
     assert dev["tasks"] == [
-        {"key": "pool_backwash"},
+        {"key": "pool_filter_backwash"},
         {"key": "custom_graisser", "label": "Graisser", "unit": "weeks", "value": 3},
         {"key": "custom_nouveau", "label": "Nouveau", "value": 1, "unit": "years"},
     ]

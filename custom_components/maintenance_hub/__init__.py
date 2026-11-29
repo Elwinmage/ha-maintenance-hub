@@ -20,16 +20,30 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import (
     StaticPathConfig,
 )
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .catalog import load_catalog
+from .catalog import (
+    CATALOG_SPEC,
+    async_load_catalog,
+    legacy_catalog_file,
+    migrate_devices,
+    migrate_states,
+)
+from .catalog_runtime import (
+    async_setup_catalog,
+    async_unload_catalog,
+    signal_catalog_changed,
+)
 from .const import (
     ATTR_ANCHOR,
     ATTR_LAST_RESET,
@@ -52,7 +66,13 @@ from .const import (
 )
 from .runtime import LocationData, MaintenanceHubConfigEntry
 from .schedule import Frequency, parse_anchor
-from .storage import LocationStore, TaskDef, build_devices
+from .storage import (
+    STORAGE_KEY_TPL,
+    STORAGE_VERSION,
+    LocationStore,
+    TaskDef,
+    build_devices,
+)
 
 # Home Assistant validates with probatio, voluptuous being only an alias of it
 # at runtime (2026.9), and types its flow helpers with probatio schemas since
@@ -143,7 +163,11 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: MaintenanceHubConfigEntry
 ) -> bool:
     """Set up one location."""
-    catalog = await hass.async_add_executor_job(load_catalog, hass.config.config_dir)
+    # The updater of the equipment catalog is shared by every location: the
+    # first one starts it, the last one gives it back (see catalog_runtime).
+    await async_setup_catalog(hass, entry, CATALOG_SPEC)
+    await hass.async_add_executor_job(_warn_legacy_catalog, hass.config.config_dir)
+    catalog = await async_load_catalog(hass)
     devices = build_devices(dict(entry.options), catalog, hass.config.language)
 
     store = LocationStore(hass, entry.entry_id)
@@ -180,6 +204,23 @@ async def async_setup_entry(
     entry.async_on_unload(
         async_track_time_change(hass, _midnight, hour=0, minute=0, second=5)
     )
+
+    @callback
+    def _reload_on_catalog_change() -> None:
+        # A new catalog release, or an entry added with the catalog editor,
+        # changes the tasks of a device: reload to follow it. The shared
+        # updater fires this same signal on its own teardown, and reacting to
+        # that would re-enter set-up on a closing event loop: skip it when Home
+        # Assistant is stopping or when this location is on its way out.
+        if hass.is_stopping or entry.state is not ConfigEntryState.LOADED:
+            return
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(
+        async_dispatcher_connect(
+            hass, signal_catalog_changed(DOMAIN), _reload_on_catalog_change
+        )
+    )
     return True
 
 
@@ -187,7 +228,49 @@ async def async_unload_entry(
     hass: HomeAssistant, entry: MaintenanceHubConfigEntry
 ) -> bool:
     """Unload a location."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await async_unload_catalog(hass, entry, CATALOG_SPEC)
+    return unloaded
+
+
+async def async_migrate_entry(
+    hass: HomeAssistant, entry: MaintenanceHubConfigEntry
+) -> bool:
+    """Point a version 1 entry at the shared catalog.
+
+    Its devices carried a template and task keys of the catalog bundled with
+    the integration; both are mapped onto their equivalent in the `equipment`
+    section of reeftech-catalog, states of the Store included, so that the
+    history of a task survives the move.
+    """
+    if entry.version > 1:  # pragma: no cover - no newer version yet
+        return False
+    devices = migrate_devices(list(entry.options.get(CONF_DEVICES, [])))
+
+    store: Store[dict[str, Any]] = Store(
+        hass, STORAGE_VERSION, STORAGE_KEY_TPL.format(entry_id=entry.entry_id)
+    )
+    stored = await store.async_load()
+    if isinstance(stored, dict):
+        await store.async_save(migrate_states(stored))
+
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_DEVICES: devices}, version=2
+    )
+    return True
+
+
+def _warn_legacy_catalog(config_dir: str) -> None:
+    """Tell the user about a user catalog the shared one replaces (blocking)."""
+    legacy = legacy_catalog_file(config_dir)
+    if legacy.is_file():
+        _LOGGER.warning(
+            "%s is not read anymore: add your own tasks and equipment with the "
+            "catalog editor, they are shared with every integration reading the "
+            "catalog",
+            legacy,
+        )
 
 
 async def _async_update_listener(

@@ -60,7 +60,25 @@
   },
   "exceptions": {
     "not_a_task": { "message": "{entity_id} is not a Maintenance Hub task." },
-    "invalid_frequency": { "message": "Invalid frequency: {error}" }
+    "invalid_frequency": { "message": "Invalid frequency: {error}" },
+    "catalog_unknown": {
+      "message": "The equipment catalog has not been checked yet."
+    },
+    "catalog_incompatible": {
+      "message": "Equipment catalog {version} needs version {minimum} of the integration or newer."
+    },
+    "catalog_install_failed": {
+      "message": "Equipment catalog update failed: {error}"
+    },
+    "catalog_check_failed": {
+      "message": "Equipment catalog check failed: {error}"
+    }
+  },
+  "entity": {
+    "switch": {
+      "catalog_auto_update": { "name": "Automatic catalog updates" }
+    },
+    "button": { "catalog_update_now": { "name": "Update catalog now" } }
   },
   "selector": {
     "unit": {

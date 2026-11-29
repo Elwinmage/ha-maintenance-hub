@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -86,7 +87,7 @@ async def test_setup_creates_entities(
     assert attrs["regulatory"] is False
     assert attrs["location_id"] == "loc1"
     assert attrs["location_name"] == "Maison"
-    assert attrs["icon"] == "mdi:filter-variant"
+    assert attrs["icon"] == "mdi:filter"
     assert attrs["device_class"] == "timestamp"
 
     # Seasonal and never done: next anchor from today.
@@ -106,9 +107,15 @@ async def test_setup_creates_entities(
     assert pump.via_device_id == hub.id
     assert pump.name == "Pompe"
 
-    # The card is served and loaded on every dashboard.
+    # The card is served and loaded on every dashboard (the catalog registers
+    # paths of its own for the pictures of its entries).
     assert any(url.startswith("/maintenance_hub/frontend/") for url in frontend.urls)
-    hass.http.async_register_static_paths.assert_awaited_once()  # type: ignore[union-attr]
+    registered = [
+        config.url_path
+        for call in hass.http.async_register_static_paths.await_args_list  # type: ignore[union-attr]
+        for config in call.args[0]
+    ]
+    assert "/maintenance_hub/frontend" in registered
 
     assert hass.states.get("todo.maison") is not None
 
@@ -244,7 +251,7 @@ async def test_todo_lists_due_tasks(
 
     items = await _todo_items(hass)
     assert len(items) == 1
-    assert items[0]["summary"] == "Pompe · Nettoyer le panier du pré-filtre de la pompe"
+    assert items[0]["summary"] == "Pompe · Panier de préfiltre"
     assert items[0]["due"] == "2026-10-17"
 
     # Creating items is not supported.
@@ -340,7 +347,10 @@ async def test_link_to_existing_device(hass: HomeAssistant) -> None:
 
 async def test_options_change_cleans_up(hass: HomeAssistant) -> None:
     entry = await setup_entry(
-        hass, make_entry([device(), device("dev2", "Arrosage", template="irrigation")])
+        hass,
+        make_entry(
+            [device(), device("dev2", "Arrosage", template="category:irrigation")]
+        ),
     )
     registry = er.async_get(hass)
     assert registry.async_get_entity_id("sensor", DOMAIN, "loc1_dev1_pool_winterize")
@@ -378,3 +388,69 @@ async def test_unload(hass: HomeAssistant) -> None:
     entry = await setup_entry(hass, make_entry())
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_catalog_entities(hass: HomeAssistant) -> None:
+    """The location hosting the catalog carries its update, switch and button."""
+    await setup_entry(hass, make_entry())
+
+    assert hass.states.get("update.reeftech_equipment_catalog") is not None
+    assert (
+        hass.states.get(
+            "switch.reeftech_equipment_catalog_mise_a_jour_automatique_du_catalogue"
+        )
+        is not None
+    )
+    assert (
+        hass.states.get("button.reeftech_equipment_catalog_mettre_a_jour_le_catalogue")
+        is not None
+    )
+
+
+async def test_migration_from_the_bundled_catalog(hass: HomeAssistant) -> None:
+    """A version 1 location points at the catalog, history included."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=1,
+        title="Piscine",
+        data={"name": "Piscine"},
+        options={
+            "devices": [
+                device(
+                    "dev1",
+                    "Filtration",
+                    template="pool_filtration",
+                    tasks=[{"key": "pool_backwash"}, {"key": "pool_prefilter_clean"}],
+                )
+            ]
+        },
+        entry_id="loc2",
+        unique_id="piscine",
+    )
+    store = Store[dict[str, Any]](hass, 1, "maintenance_hub_loc2")
+    await store.async_save(
+        {
+            "dev1|pool_backwash": {
+                "unit": "weeks",
+                "value": 2,
+                "anchor": None,
+                "notify": True,
+                "last_reset": "2026-10-10T10:00:00+02:00",
+            }
+        }
+    )
+
+    await setup_entry(hass, entry)
+
+    assert entry.version == 2
+    (migrated,) = entry.options["devices"]
+    assert migrated["template"] == "category:pool_pump"
+    assert [task["key"] for task in migrated["tasks"]] == [
+        "pool_filter_backwash",
+        "pool_prefilter_clean",
+    ]
+    # the state of the renamed task followed it
+    stored = await store.async_load()
+    assert stored is not None
+    assert "dev1|pool_filter_backwash" in stored
+    assert stored["dev1|pool_filter_backwash"]["last_reset"].startswith("2026-10-10")

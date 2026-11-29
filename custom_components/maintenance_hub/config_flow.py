@@ -32,7 +32,7 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.util import slugify
 
-from .catalog import Catalog, load_catalog
+from .catalog import Catalog, async_load_catalog
 from .const import (
     CONF_CUSTOM_TASKS,
     CONF_DEVICES,
@@ -112,7 +112,8 @@ def parse_custom_line(line: str) -> dict[str, Any]:
 class MaintenanceHubConfigFlow(ConfigFlow, domain=DOMAIN):
     """Create one entry per location."""
 
-    VERSION = 1
+    # 2: devices point at the equipment catalog (category:<id>, item:<id>)
+    VERSION = 2
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -162,9 +163,7 @@ class MaintenanceHubOptionsFlow(OptionsFlow):
 
     async def _async_catalog(self) -> Catalog:
         if self._catalog is None:
-            self._catalog = await self.hass.async_add_executor_job(
-                load_catalog, self.hass.config.config_dir
-            )
+            self._catalog = await async_load_catalog(self.hass)
         assert self._catalog is not None
         return self._catalog
 

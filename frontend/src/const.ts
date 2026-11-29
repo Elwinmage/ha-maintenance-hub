@@ -2,4 +2,4 @@
 
 export const CARD_TAG = "maintenance-hub-card";
 export const EDITOR_TAG = "maintenance-hub-card-editor";
-export const VERSION = "v0.1.1";
+export const VERSION = "v0.2.0";

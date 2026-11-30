@@ -6,6 +6,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest
+from homeassistant.core import HomeAssistant
 
 from custom_components.maintenance_hub import _warn_legacy_catalog
 from custom_components.maintenance_hub.catalog import (
@@ -13,6 +14,7 @@ from custom_components.maintenance_hub.catalog import (
     ITEM,
     Catalog,
     _builtin_view,
+    async_catalog_view,
     build_catalog,
     frequency_of,
     legacy_catalog_file,
@@ -80,6 +82,41 @@ def test_template_name(catalog: Catalog) -> None:
     assert catalog.template_name(None, "en") is None
 
 
+def test_task_tree(catalog: Catalog) -> None:
+    """A task hangs under the deepest branch its kinds of equipment share."""
+    # one kind asks for it: scope and kind
+    assert catalog.paths["ac_filters_clean"] == ("home", f"{CATEGORY}air_conditioner")
+    assert (
+        catalog.task_label("ac_filters_clean", "fr")
+        == "Maison › Climatisation › Nettoyer les filtres des unités intérieures"
+    )
+    # several kinds of one scope (boiler and pellet stove): the scope
+    assert catalog.paths["chimney_sweep"] == ("home",)
+    assert catalog.task_label("chimney_sweep", "fr") == "Maison › Ramonage"
+    # the evaporator of a heat pump is cleaned in a house and in a pool
+    assert catalog.paths["heat_pump_evaporator_clean"] == ()
+    assert catalog.task_label("heat_pump_evaporator_clean", "fr").startswith(
+        "Commun › "
+    )
+    # a kind of equipment is named under its scope too
+    assert (
+        catalog.templates[f"{CATEGORY}air_conditioner"].label("fr")
+        == "Maison › Climatisation"
+    )
+    # a task of no kind at all, and a scope the catalog invented
+    assert catalog.task_label("nope", "en") == "Common › nope"
+
+
+def test_template_label_without_scope() -> None:
+    catalog = build_catalog(
+        {
+            "tasks": {},
+            "categories": {"kind": {"name": {"en": "Kind"}, "icon": "mdi:home"}},
+        }
+    )
+    assert catalog.templates[f"{CATEGORY}kind"].label("en") == "Kind"
+
+
 def test_frequency_of() -> None:
     assert frequency_of(
         {"type": "interval", "unit": "weeks", "every": {"default": 2}}
@@ -123,10 +160,14 @@ def test_broken_entries_are_ignored() -> None:
     assert set(catalog.tasks) == {"good"}
     kind = catalog.templates[f"{CATEGORY}kind"]
     assert [ref.key for ref in kind.tasks] == ["good"]
-    assert kind.category == "home"
+    assert kind.scopes == ("home",)
     item = catalog.templates[f"{ITEM}acme-1"]
     assert item.names == {"en": "Acme 1"}
     assert [ref.key for ref in item.tasks] == ["good"]
+    # a model of a brand takes the scope of its category, and its branch
+    assert item.scopes == ("home",)
+    assert item.parent == f"{CATEGORY}kind"
+    assert catalog.paths == {"good": ("home", f"{CATEGORY}kind")}
 
 
 def test_localize() -> None:
@@ -248,3 +289,28 @@ def test_legacy_user_catalog_is_reported(tmp_path, caplog) -> None:
     (folder / "catalog.json").write_text("{}", encoding="utf-8")
     _warn_legacy_catalog(str(tmp_path))
     assert "catalog editor" in caplog.text
+
+
+def test_an_item_keeps_the_name_of_the_catalog() -> None:
+    """An item named in the catalog does not fall back on brand and model."""
+    view = {
+        "items": {
+            "acme-1": {
+                "category": "kind",
+                "brand": "Acme",
+                "model": "1",
+                "name": {"en": "Washer", "fr": "Lave-linge"},
+            }
+        }
+    }
+    item = build_catalog(view).templates[f"{ITEM}acme-1"]
+    assert item.names == {"en": "Washer", "fr": "Lave-linge"}
+
+
+async def test_the_builtin_snapshot_is_read_without_an_updater(
+    hass: HomeAssistant,
+) -> None:
+    """Before any location is set up, the hub reads the snapshot it ships."""
+    view = await async_catalog_view(hass)
+    assert "pool_pump" in view["categories"]
+    assert "pool_prefilter_clean" in view["tasks"]

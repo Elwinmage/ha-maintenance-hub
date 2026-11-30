@@ -40,7 +40,8 @@ category **Integration**. Install, restart Home Assistant, then
 2. **Configure** the entry → *Add a device*:
    - pick an existing Home Assistant device, or type a name;
    - optionally pick a kind of equipment from the catalog: its tasks are
-     preselected;
+     preselected. Both lists are grouped the way the catalog is, *Pool › Pool
+     pump › Pre-filter basket*;
    - tick catalog tasks and/or type your own, one per field:
      `Grease the shaft` (every month) or `Grease the shaft ; 6 ; months`.
 3. Adjust frequencies from the card (calendar icon on each row).

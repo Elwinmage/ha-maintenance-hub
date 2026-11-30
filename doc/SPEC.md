@@ -247,6 +247,13 @@ d'une tâche renommée suive.
    - étape `tasks` : tâches du catalogue (multi-sélection, présélection depuis
      le modèle) + tâches custom (zone de texte, une par ligne :
      `Libellé` ou `Libellé ; valeur ; unité`).
+
+   Un sélecteur de Home Assistant est plat : les libellés portent l'arbre du
+   catalogue, `scope › genre d'équipement › tâche` (« Piscine › Pompe de
+   filtration › Panier de préfiltre »), et les listes sont triées dessus. Le
+   genre est omis quand plusieurs genres d'un scope demandent la tâche, et une
+   tâche que deux scopes partagent passe sous « Commun » (`catalog.task_paths`,
+   même règle que l'arbre de catalog-editor).
 2. **Modifier un device** : choix du device, puis mêmes champs (nom, tâches).
 3. **Supprimer un device**.
 

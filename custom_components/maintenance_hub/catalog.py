@@ -54,6 +54,27 @@ CATALOG_SPEC: Final = CatalogSpec(DOMAIN, SECTION, "ReefTech equipment catalog")
 ITEM: Final[str] = "item:"
 CATEGORY: Final[str] = "category:"
 
+#: Name of a scope of the catalog, the first level of the lists offered to the
+#: user (scope -> kind of equipment -> task). The catalog only holds ids.
+SCOPE_NAMES: Final[dict[str, dict[str, str]]] = {
+    "aquarium": {"en": "Aquarium", "fr": "Aquarium"},
+    "pool": {"en": "Pool", "fr": "Piscine"},
+    "home": {"en": "Home", "fr": "Maison"},
+}
+
+#: Branch of the tasks the scopes share (chimney sweeping of a house and of a
+#: pool house, calibrating a probe of an aquarium and of a pool)
+COMMON_NAME: Final[dict[str, str]] = {"en": "Common", "fr": "Commun"}
+
+#: Between two levels of a label ("Pool › Pool pump › Pre-filter basket")
+SEPARATOR: Final[str] = " › "
+
+
+def scope_name(scope: str, language: str) -> str:
+    """Name of a scope in `language`, its id when the catalog adds one."""
+    return localize(SCOPE_NAMES.get(scope, {}), language, scope)
+
+
 #: Template of a device of a version 1 entry -> its catalog equivalent. The
 #: bundled catalog grouped a few kinds of equipment under one template; the
 #: catalog has one category per kind, so the closest one is taken (the tasks of
@@ -136,13 +157,21 @@ class CatalogTemplate:
 
     key: str
     names: dict[str, str]
-    category: str
+    scopes: tuple[str, ...]
     icon: str
     tasks: tuple[TemplateTask, ...]
+    #: For a model of a brand, the category it is a model of
+    parent: str | None = None
 
     def name(self, language: str) -> str:
         """Return the name in `language`, falling back on English."""
         return localize(self.names, language, self.key)
+
+    def label(self, language: str) -> str:
+        """Name under its scope: "Pool › Pool pump"."""
+        if not self.scopes:
+            return self.name(language)
+        return scope_name(self.scopes[0], language) + SEPARATOR + self.name(language)
 
 
 @dataclass(slots=True)
@@ -151,6 +180,9 @@ class Catalog:
 
     tasks: dict[str, CatalogTask] = field(default_factory=dict)
     templates: dict[str, CatalogTemplate] = field(default_factory=dict)
+    #: Task id -> where it sits in the tree: (scope,), (scope, template key),
+    #: or () for a task the kinds of equipment do not agree on (see task_path)
+    paths: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def task_frequency(self, key: str, template: str | None = None) -> Frequency:
         """Return the default frequency of a task, template overrides applied."""
@@ -167,6 +199,22 @@ class Catalog:
         """Name of a template, None when it is unknown or there is none."""
         tpl = self.templates.get(template) if template else None
         return tpl.name(language) if tpl is not None else None
+
+    def task_label(self, key: str, language: str) -> str:
+        """Name of a task under its branch: "Pool › Pool pump › Pre-filter"."""
+        task = self.tasks.get(key)
+        name = task.name(language) if task is not None else key
+        path = self.paths.get(key, ())
+        if not path:
+            return localize(COMMON_NAME, language, "Common") + SEPARATOR + name
+        levels: list[str] = []
+        for level, step in enumerate(path):
+            if level == 0:
+                levels.append(scope_name(step, language))
+            else:
+                template = self.templates.get(step)
+                levels.append(template.name(language) if template else step)
+        return SEPARATOR.join([*levels, name])
 
 
 def localize(names: dict[str, str], language: str, default: str) -> str:
@@ -270,27 +318,68 @@ def build_catalog(view: dict[str, Any]) -> Catalog:
         if task is not None:
             catalog.tasks[task.key] = task
 
-    for category_id, raw in (view.get("categories") or {}).items():
+    categories = view.get("categories") or {}
+    for category_id, raw in categories.items():
         key = f"{CATEGORY}{category_id}"
-        scopes = raw.get("scopes") or []
         catalog.templates[key] = CatalogTemplate(
             key=key,
             names=dict(raw.get("name") or {}),
-            category=str(scopes[0]) if scopes else "other",
+            scopes=tuple(sorted(str(scope) for scope in raw.get("scopes") or ())),
             icon=str(raw.get("icon") or DEFAULT_ICON),
             tasks=_template_tasks(view, None, str(category_id)),
         )
 
     for item_id, raw in (view.get("items") or {}).items():
         key = f"{ITEM}{item_id}"
+        category_id = str(raw.get("category") or "")
+        category = categories.get(category_id, {})
         catalog.templates[key] = CatalogTemplate(
             key=key,
             names=_item_names(raw, str(item_id)),
-            category=str(raw.get("category") or "other"),
+            scopes=tuple(
+                sorted(
+                    str(scope)
+                    for scope in raw.get("scopes") or category.get("scopes") or ()
+                )
+            ),
             icon=str(raw.get("icon") or DEFAULT_ICON),
             tasks=_template_tasks(view, str(item_id), None),
+            parent=f"{CATEGORY}{category_id}" if category else None,
         )
+
+    catalog.paths = task_paths(catalog)
     return catalog
+
+
+def task_paths(catalog: Catalog) -> dict[str, tuple[str, ...]]:
+    """Where each task sits in the tree the user picks from.
+
+    A task is held by the kinds of equipment listing it, so its branch is the
+    deepest one every one of them shares: the kind itself when it is the only
+    one to ask for the task, its scope when several kinds of one scope do, and
+    the root when the task crosses scopes (chimney sweeping of a house and of a
+    pool house) or when no kind lists it at all.
+    """
+    uses: dict[str, set[tuple[str, str]]] = {}
+    for template in catalog.templates.values():
+        # an item is a model of its category: both hang under the same branch
+        kind = template.parent or template.key
+        for scope in template.scopes:
+            for ref in template.tasks:
+                uses.setdefault(ref.key, set()).add((scope, kind))
+
+    paths: dict[str, tuple[str, ...]] = {}
+    for key in catalog.tasks:
+        pairs = uses.get(key, set())
+        scopes = {scope for scope, _ in pairs}
+        kinds = {kind for _, kind in pairs}
+        if len(scopes) != 1:
+            paths[key] = ()
+        elif len(kinds) == 1:
+            paths[key] = (next(iter(scopes)), next(iter(kinds)))
+        else:
+            paths[key] = (next(iter(scopes)),)
+    return paths
 
 
 def _builtin_view() -> dict[str, Any]:

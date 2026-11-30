@@ -225,14 +225,16 @@ class MaintenanceHubOptionsFlow(OptionsFlow):
                 self._editing = False
                 return await self.async_step_tasks()
 
+        # Grouped by scope then by name: "Pool › Pool pump" (a selector of
+        # Home Assistant has no branches, the label carries them)
         templates = sorted(
-            catalog.templates.values(), key=lambda tpl: tpl.name(self._language)
+            catalog.templates.values(), key=lambda tpl: tpl.label(self._language)
         )
         template_selector = SelectSelector(
             SelectSelectorConfig(
                 options=[SelectOptionDict(value=NO_TEMPLATE, label="—")]
                 + [
-                    SelectOptionDict(value=tpl.key, label=tpl.name(self._language))
+                    SelectOptionDict(value=tpl.key, label=tpl.label(self._language))
                     for tpl in templates
                 ],
                 mode=SelectSelectorMode.DROPDOWN,
@@ -296,7 +298,10 @@ class MaintenanceHubOptionsFlow(OptionsFlow):
             t[CONF_LABEL] for t in current if t[CONF_KEY].startswith(CUSTOM_PREFIX)
         ]
 
-        tasks = sorted(catalog.tasks.values(), key=lambda t: t.name(self._language))
+        # "Pool › Pool pump › Pre-filter basket": the scope and the kind of
+        # equipment asking for the task, so that a hundred tasks stay readable
+        labels = {key: catalog.task_label(key, self._language) for key in catalog.tasks}
+        tasks = sorted(catalog.tasks.values(), key=lambda t: labels[t.key])
         return self.async_show_form(
             step_id="tasks",
             data_schema=vol.Schema(
@@ -304,9 +309,7 @@ class MaintenanceHubOptionsFlow(OptionsFlow):
                     vol.Optional(CONF_TASKS, default=default_keys): SelectSelector(
                         SelectSelectorConfig(
                             options=[
-                                SelectOptionDict(
-                                    value=t.key, label=t.name(self._language)
-                                )
+                                SelectOptionDict(value=t.key, label=labels[t.key])
                                 for t in tasks
                             ],
                             mode=SelectSelectorMode.DROPDOWN,

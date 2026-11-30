@@ -20,6 +20,7 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
+from custom_components import maintenance_hub as hub
 from custom_components.maintenance_hub import async_remove_config_entry_device
 from custom_components.maintenance_hub.const import DOMAIN
 
@@ -454,3 +455,36 @@ async def test_migration_from_the_bundled_catalog(hass: HomeAssistant) -> None:
     assert stored is not None
     assert "dev1|pool_filter_backwash" in stored
     assert stored["dev1|pool_filter_backwash"]["last_reset"].startswith("2026-10-10")
+
+
+async def test_midnight_notifies_every_task(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Five past midnight notifies every task, with no reset involved.
+
+    The callback is called here instead of the clock being moved: the timer a
+    location registers does not fire under `async_fire_time_changed`, so
+    `test_midnight_refresh` goes through the recomputation on read rather than
+    through this callback.
+    """
+    registered: list[tuple[Any, dict[str, Any]]] = []
+    track = hub.async_track_time_change
+
+    def _capture(hass_: HomeAssistant, action: Any, **when: Any) -> Any:
+        registered.append((action, when))
+        return track(hass_, action, **when)
+
+    monkeypatch.setattr(hub, "async_track_time_change", _capture)
+    entry = await setup_entry(hass, make_entry())
+    midnight, when = registered[-1]
+    assert when == {"hour": 0, "minute": 0, "second": 5}
+
+    seen: list[str] = []
+    store = entry.runtime_data.store
+    remove = store.async_add_listener(
+        "dev1", "pool_prefilter_clean", lambda: seen.append("task")
+    )
+    store.async_add_global_listener(lambda: seen.append("every task"))
+    midnight(dt_util.utcnow())
+    assert seen == ["task", "every task"]
+    remove()

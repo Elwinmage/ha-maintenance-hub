@@ -8,6 +8,7 @@ no hardware and no network; the only thing to fake is the frontend, whose
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -31,6 +32,22 @@ from custom_components.maintenance_hub.const import (
 def auto_enable_custom_integrations(enable_custom_integrations):
     """Load `custom_components` in every test."""
     yield
+
+
+@pytest.fixture
+def hass_config_dir(tmp_path: Path) -> str:
+    """Give every test an empty config folder of its own.
+
+    The default one lives inside the installed
+    `pytest_homeassistant_custom_component`, is shared by every test and every
+    run, and is never cleaned: a catalog pack installed by one test would be
+    found by the next one, and by the next run. The integration is loaded from
+    the `custom_components` package of the repository, not from this folder, so
+    an empty folder is all Home Assistant needs here.
+    """
+    config_dir = tmp_path / "ha_config"
+    config_dir.mkdir()
+    return str(config_dir)
 
 
 @pytest.fixture

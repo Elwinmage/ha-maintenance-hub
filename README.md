@@ -1,9 +1,26 @@
+<p align="center">
+  <img src="custom_components/maintenance_hub/brand/logo.png" alt="Maintenance Hub" width="420">
+</p>
+
 # Maintenance Hub
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
-[![Ruff](https://github.com/Elwinmage/ha-maintenance-hub/actions/workflows/main.yml/badge.svg)](https://github.com/Elwinmage/ha-maintenance-hub/actions/workflows/main.yml)
-[![HA and HACS](https://github.com/Elwinmage/ha-maintenance-hub/actions/workflows/hass_and_hacs.yml/badge.svg)](https://github.com/Elwinmage/ha-maintenance-hub/actions/workflows/hass_and_hacs.yml)
-![Coverage](badges/coverage.svg)
+[![GH-release](https://img.shields.io/github/v/release/Elwinmage/ha-maintenance-hub.svg?style=flat-square)](https://github.com/Elwinmage/ha-maintenance-hub/releases)
+[![GH-last-commit](https://img.shields.io/github/last-commit/Elwinmage/ha-maintenance-hub.svg?style=flat-square)](https://github.com/Elwinmage/ha-maintenance-hub/commits/main)
+[![ruff](https://img.shields.io/github/actions/workflow/status/Elwinmage/ha-maintenance-hub/main.yml?branch=main&style=flat-square&label=ruff)](https://github.com/Elwinmage/ha-maintenance-hub/actions/workflows/main.yml)
+[![hassfest + HACS](https://img.shields.io/github/actions/workflow/status/Elwinmage/ha-maintenance-hub/hass_and_hacs.yml?branch=main&style=flat-square&label=hassfest%20%2B%20HACS)](https://github.com/Elwinmage/ha-maintenance-hub/actions/workflows/hass_and_hacs.yml)
+[![Coverage](badges/coverage.svg)](https://github.com/Elwinmage/ha-maintenance-hub/actions/workflows/main.yml)
+[![Marketplace Badge](https://img.shields.io/badge/Marketplace-Custom-41BDF5.svg?style=flat-square)](https://github.com/Elwinmage/ha-maintenance-hub)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
+
+**Supported languages:**
+[<img src="https://flagcdn.com/48x36/fr.png" width="24" height="18" alt="Français" />](doc/fr/README.fr.md)
+[<img src="https://flagcdn.com/48x36/gb.png" width="24" height="18" alt="English" />](README.md)
+[<img src="https://flagcdn.com/48x36/es.png" width="24" height="18" alt="Español" />](doc/es/README.es.md)
+[<img src="https://flagcdn.com/48x36/de.png" width="24" height="18" alt="Deutsch" />](doc/de/README.de.md)
+[<img src="https://flagcdn.com/48x36/pl.png" width="24" height="18" alt="Polski" />](doc/pl/README.pl.md)
+[<img src="https://flagcdn.com/48x36/pt.png" width="24" height="18" alt="Português" />](doc/pt/README.pt.md)
+[<img src="https://flagcdn.com/48x36/it.png" width="24" height="18" alt="Italiano" />](doc/it/README.it.md)
+[<img src="https://flagcdn.com/48x36/nl.png" width="24" height="18" alt="Nederlands" />](doc/nl/README.nl.md)
 
 Track the recurring maintenance of your home in Home Assistant — pool, heating,
 air conditioning, appliances, garden — and see it all in one card.
@@ -27,6 +44,10 @@ air conditioning, appliances, garden — and see it all in one card.
   [ha-reefbeat-component](https://github.com/Elwinmage/ha-reefbeat-component),
   [ha-aquamedic-component](https://github.com/Elwinmage/ha-aquamedic-component)
   and [reef_maintenance](https://github.com/Elwinmage/ha-reef-maintenance-component).
+
+<p align="center">
+  <img src="doc/images/card.png" alt="The Maintenance Hub card: tasks grouped by location and by device, with demonstration data" width="548">
+</p>
 
 ## Installation
 
